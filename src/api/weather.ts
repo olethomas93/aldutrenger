@@ -16,6 +16,7 @@ interface Entry {
         wind_speed: number;
         wind_from_direction: number;
         relative_humidity: number;
+        cloud_area_fraction?: number;
       };
     };
     next_1_hours?: Period;
@@ -32,6 +33,7 @@ export interface HourPoint {
   wind: number;
   windDir: number;
   humidity: number;
+  cloud: number;
 }
 
 export interface DayForecast {
@@ -59,6 +61,7 @@ const toPoint = (e: Entry): HourPoint => {
     wind: d.wind_speed,
     windDir: d.wind_from_direction,
     humidity: d.relative_humidity,
+    cloud: d.cloud_area_fraction ?? 0,
   };
 };
 

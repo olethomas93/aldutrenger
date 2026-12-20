@@ -44,3 +44,8 @@ export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Noe gikk galt.";
 }
+
+export function formatDistance(km: number): string {
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km`;
+}

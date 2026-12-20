@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { MapPin, LoaderCircle } from "lucide-vue-next";
+import { computed, ref } from "vue";
+import { MapPin, LoaderCircle, Search } from "lucide-vue-next";
 import AppLogo from "./AppLogo.vue";
+import PlaceSearch from "./PlaceSearch.vue";
 import { useLocation } from "@/composables/useLocation";
 
-const { placeName, status, error, locate } = useLocation();
+const { placeName, status, error } = useLocation();
+const searching = ref(false);
 
 const label = computed(() => {
   if (status.value === "locating") return "Finner posisjon …";
@@ -22,14 +24,20 @@ const label = computed(() => {
     <button
       class="pill location"
       :class="{ warn: status === 'fallback' }"
-      :title="error ?? 'Oppdater posisjon'"
-      @click="locate(true)"
+      :title="error ?? 'Bytt sted'"
+      aria-haspopup="dialog"
+      @click="searching = true"
     >
       <LoaderCircle v-if="status === 'locating'" :size="14" class="spin" />
+      <Search v-else-if="status === 'chosen'" :size="14" />
       <MapPin v-else :size="14" />
       <span>{{ label }}</span>
     </button>
   </header>
+
+  <Teleport to="body">
+    <PlaceSearch v-if="searching" @close="searching = false" />
+  </Teleport>
 </template>
 
 <style scoped>

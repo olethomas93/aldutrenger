@@ -3,13 +3,23 @@ import { computed } from "vue";
 import { Wind, Droplets, Umbrella, Navigation } from "lucide-vue-next";
 import { useLiveData } from "@/composables/useLiveData";
 import { useLocation } from "@/composables/useLocation";
-import { getForecast } from "@/api";
+import { getAurora, getForecast } from "@/api";
 import { describeSymbol, symbolUrl } from "@/utils/symbols";
 import { formatHour, relativeDay, round, windDirection } from "@/utils/format";
 import StateBlock from "@/components/StateBlock.vue";
+import AuroraCard from "@/components/AuroraCard.vue";
 
 const { placeName } = useLocation();
 const { data, error, loading, reload } = useLiveData(getForecast, 10 * 60_000);
+const aurora = useLiveData(getAurora, 15 * 60_000);
+
+/** Average cloud cover over the coming dark hours (18–03), within the next 12 hours. */
+const cloudTonight = computed(() => {
+  const hrs = data.value?.hours.slice(0, 12) ?? [];
+  const dark = hrs.filter((h) => h.time.getHours() >= 18 || h.time.getHours() <= 3);
+  const pick = dark.length ? dark : hrs.slice(0, 6);
+  return pick.length ? pick.reduce((s, h) => s + h.cloud, 0) / pick.length : null;
+});
 
 const now = computed(() => data.value?.now);
 const hours = computed(() => data.value?.hours.slice(0, 24) ?? []);
@@ -83,7 +93,15 @@ const barStyle = (min: number, max: number) => {
         </div>
       </section>
 
-      <section class="rise" style="--i: 3">
+      <AuroraCard
+        v-if="aurora.data.value"
+        class="rise"
+        style="--i: 3"
+        :data="aurora.data.value"
+        :cloud-tonight="cloudTonight"
+      />
+
+      <section class="rise" style="--i: 4">
         <h2 class="section-title">Langtidsvarsel</h2>
         <ul class="card days">
           <li v-for="d in days" :key="d.date.toISOString()" class="day">

@@ -5,6 +5,19 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Open data without CORS headers, proxied through Netlify.
+[[redirects]]
+  from = "/proxy/statnett/*"
+  to = "https://driftsdata.statnett.no/restapi/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/proxy/energy-charts/*"
+  to = "https://api.energy-charts.info/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

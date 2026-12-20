@@ -6,8 +6,12 @@ import { getTide } from "@/api";
 import { formatTime, relativeDay } from "@/utils/format";
 import StateBlock from "@/components/StateBlock.vue";
 import TideChart from "@/components/TideChart.vue";
+import SalmonSection from "@/components/SalmonSection.vue";
+import WaveCard from "@/components/WaveCard.vue";
+import { getWaves } from "@/api";
 
 const { data, error, loading, reload } = useLiveData(getTide, 5 * 60_000);
+const waves = useLiveData(getWaves, 30 * 60_000);
 
 const upcoming = computed(() =>
   (data.value?.extremes ?? []).filter((e) => e.time.getTime() > Date.now()).slice(0, 6),
@@ -82,6 +86,12 @@ const trend = computed(() => {
         </table>
       </section>
     </template>
+
+    <WaveCard v-if="waves.data.value" class="rise" style="--i: 4" :data="waves.data.value" />
+    <p v-else-if="waves.error.value" class="card muted small-note">{{ waves.error.value }}</p>
+
+
+    <SalmonSection class="rise" style="--i: 6" />
   </div>
 </template>
 
@@ -149,6 +159,7 @@ const trend = computed(() => {
 
 .table tr:last-child td { border-bottom: 0; }
 .right { text-align: right; }
+.small-note { font-size: 14px; }
 
 .kind {
   display: inline-flex;

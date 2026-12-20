@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Waves, Mountain, Bus, Map, ArrowRight, Wind, Droplets, ArrowUp, ArrowDown } from "lucide-vue-next";
+import { Waves, Mountain, Bus, Map, ArrowRight, Wind, Droplets, ArrowUp, ArrowDown, Sparkles, Gauge, Zap } from "lucide-vue-next";
 import { useLiveData } from "@/composables/useLiveData";
 import { useLocation } from "@/composables/useLocation";
-import { getAvalanche, getDepartures, getForecast, getTide } from "@/api";
+import { storedVat, toOre } from "@/api/energy";
+import { getAurora, getAvalanche, getDepartures, getForecast, getLatestFill, getPriceNow, getTide } from "@/api";
 import { describeSymbol, symbolUrl } from "@/utils/symbols";
 import { formatTime, greeting, minutesUntil, round } from "@/utils/format";
 import DangerBadge from "@/components/DangerBadge.vue";
@@ -14,6 +15,9 @@ const weather = useLiveData(getForecast, 10 * 60_000);
 const tide = useLiveData(getTide);
 const avalanche = useLiveData(getAvalanche);
 const travel = useLiveData(getDepartures, 30_000);
+const aurora = useLiveData(getAurora, 15 * 60_000);
+const reservoir = useLiveData(getLatestFill);
+const price = useLiveData(getPriceNow, 15 * 60_000);
 
 const now = computed(() => weather.data.value?.now);
 const today = computed(() => weather.data.value?.days[0]);
@@ -111,11 +115,44 @@ const departureLabel = (d: Date) => {
         <div v-else class="skeleton line" />
       </RouterLink>
 
-      <RouterLink to="/map" class="card card--interactive tile map-tile rise" style="--i: 5">
+      <RouterLink to="/weather" class="card card--interactive tile aurora-tile rise" style="--i: 5">
+        <span class="tile-icon aurora"><Sparkles :size="20" /></span>
+        <p class="tile-label">Nordlys nå</p>
+        <template v-if="aurora.data.value">
+          <p class="tile-value num">{{ aurora.data.value.probability }} %</p>
+          <p class="tile-sub">Kp {{ aurora.data.value.kpNow.toFixed(1) }} · maks {{ aurora.data.value.kpMaxTonight.toFixed(1) }} i natt</p>
+        </template>
+        <p v-else-if="aurora.error.value" class="tile-sub">Ikke tilgjengelig</p>
+        <div v-else class="skeleton line" />
+      </RouterLink>
+
+      <RouterLink to="/energy" class="card card--interactive tile rise" style="--i: 6">
+        <span class="tile-icon energy"><Zap :size="20" /></span>
+        <p class="tile-label">Strømpris nå</p>
+        <template v-if="price.data.value">
+          <p class="tile-value num">{{ Math.round(toOre(price.data.value.now, price.data.value.area, storedVat())) }} øre</p>
+          <p class="tile-sub">{{ price.data.value.area }} · snitt i dag {{ Math.round(toOre(price.data.value.avg, price.data.value.area, storedVat())) }} øre</p>
+        </template>
+        <p v-else-if="price.error.value" class="tile-sub">Ikke tilgjengelig</p>
+        <div v-else class="skeleton line" />
+      </RouterLink>
+
+      <RouterLink to="/reservoir" class="card card--interactive tile rise" style="--i: 6">
+        <span class="tile-icon reservoir"><Gauge :size="20" /></span>
+        <p class="tile-label">Vannmagasin</p>
+        <template v-if="reservoir.data.value">
+          <p class="tile-value num">{{ (reservoir.data.value.fill * 100).toFixed(1).replace(".", ",") }} %</p>
+          <p class="tile-sub">Fyllingsgrad i Norge, uke {{ reservoir.data.value.week }}</p>
+        </template>
+        <p v-else-if="reservoir.error.value" class="tile-sub">Ikke tilgjengelig</p>
+        <div v-else class="skeleton line" />
+      </RouterLink>
+
+      <RouterLink to="/map" class="card card--interactive tile map-tile rise" style="--i: 7">
         <span class="tile-icon map"><Map :size="20" /></span>
         <p class="tile-label">Kart</p>
         <p class="tile-value num">Utforsk</p>
-        <p class="tile-sub">Turstier, bratthet og bølger</p>
+        <p class="tile-sub">Hytter, turstier, sjøkart, regObs og vind</p>
       </RouterLink>
     </div>
   </div>
@@ -215,6 +252,11 @@ const departureLabel = (d: Date) => {
 
 @media (min-width: 820px) {
   .tiles { grid-template-columns: repeat(4, 1fr); }
+  .map-tile { grid-column: span 2; }
+}
+
+@media (max-width: 819px) {
+  .map-tile { grid-column: 1 / -1; min-height: 120px; }
 }
 
 .tile {
@@ -238,6 +280,15 @@ const departureLabel = (d: Date) => {
 .tile-icon.mountain { background: rgba(165, 180, 252, 0.14); color: #a5b4fc; }
 .tile-icon.travel { background: rgba(245, 185, 95, 0.14); color: var(--warm); }
 .tile-icon.map { background: rgba(94, 234, 212, 0.14); color: var(--accent); }
+.tile-icon.aurora { background: rgba(74, 222, 128, 0.14); color: #4ade80; }
+.tile-icon.energy { background: rgba(250, 204, 21, 0.14); color: #facc15; }
+.tile-icon.reservoir { background: rgba(139, 143, 245, 0.16); color: #a5b4fc; }
+
+.aurora-tile {
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(74, 222, 128, 0.14), transparent 60%),
+    linear-gradient(180deg, var(--surface-strong), var(--surface));
+}
 
 .tile-label {
   margin-top: 16px;

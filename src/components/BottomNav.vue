@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { House, CloudSun, Waves, Mountain, Bus, Map } from "lucide-vue-next";
+import { House, CloudSun, Waves, Mountain, Bus, Map, Zap } from "lucide-vue-next";
 
 const items = [
   { to: "/", label: "Hjem", icon: House },
@@ -7,6 +7,7 @@ const items = [
   { to: "/sea", label: "Hav", icon: Waves },
   { to: "/mountain", label: "Fjell", icon: Mountain },
   { to: "/travel", label: "Reise", icon: Bus },
+  { to: "/energy", label: "Energi", icon: Zap },
   { to: "/map", label: "Kart", icon: Map },
 ];
 </script>
@@ -52,7 +53,7 @@ const items = [
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 56px;
+  width: 48px;
   padding: 8px 0 6px;
   border-radius: 20px;
   color: var(--text-faint);

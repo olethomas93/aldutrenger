@@ -8,6 +8,7 @@ import StateBlock from "@/components/StateBlock.vue";
 import DangerBadge from "@/components/DangerBadge.vue";
 import ExpositionRose from "@/components/ExpositionRose.vue";
 import WebCams from "@/components/WebCams.vue";
+import ObservationList from "@/components/ObservationList.vue";
 
 const { data, error, loading, reload } = useLiveData(getAvalanche, 15 * 60_000);
 
@@ -77,8 +78,10 @@ const warning = computed(() => data.value?.[selected.value]);
       </section>
     </template>
 
-    <section class="rise" style="--i: 3">
-      <h2 class="section-title">Webkamera · Strandafjellet</h2>
+    <ObservationList class="rise" style="--i: 3" />
+
+    <section class="rise" style="--i: 4">
+      <h2 class="section-title">Webkamera i nærheten</h2>
       <WebCams style="margin-top: 10px" />
     </section>
   </div>

@@ -8,18 +8,37 @@ export interface Coords {
 
 /** Used when the browser can't or won't share a position. */
 const FALLBACK = { lat: 62.4722, lon: 6.1495, name: "Ålesund" };
+const STORAGE_KEY = "friliv:place";
 
 const coords = ref<Coords | null>(null);
 const placeName = ref("");
-const status = ref<"idle" | "locating" | "ready" | "fallback">("idle");
+const status = ref<"idle" | "locating" | "ready" | "fallback" | "chosen">("idle");
 const error = ref<string | null>(null);
 let pending: Promise<Coords> | null = null;
 
 // met.no asks for at most 4 decimals.
 const trim = (n: number) => Math.round(n * 1e4) / 1e4;
 
+function restoreChosen(): boolean {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    if (saved && typeof saved.lat === "number" && typeof saved.lon === "number") {
+      coords.value = { lat: saved.lat, lon: saved.lon };
+      placeName.value = String(saved.name ?? "");
+      status.value = "chosen";
+      pending = Promise.resolve(coords.value);
+      return true;
+    }
+  } catch {
+    /* ignore broken storage */
+  }
+  return false;
+}
+
+/** Uses the device position. Clears any place the user picked by search. */
 function locate(force = false): Promise<Coords> {
   if (pending && !force) return pending;
+  localStorage.removeItem(STORAGE_KEY);
   status.value = "locating";
   error.value = null;
 
@@ -58,13 +77,24 @@ function locate(force = false): Promise<Coords> {
   return pending;
 }
 
+/** Shows data for a place picked in the search instead of the device position. */
+function choosePlace(place: Coords & { name: string }) {
+  coords.value = { lat: trim(place.lat), lon: trim(place.lon) };
+  placeName.value = place.name;
+  status.value = "chosen";
+  error.value = null;
+  pending = Promise.resolve(coords.value);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...coords.value, name: place.name }));
+}
+
 export function useLocation() {
-  if (status.value === "idle") locate();
+  if (status.value === "idle" && !restoreChosen()) locate();
   return {
     coords: readonly(coords),
     placeName: readonly(placeName),
     status: readonly(status),
     error: readonly(error),
     locate,
+    choosePlace,
   };
 }
