@@ -1,54 +1,25 @@
-import { createRouter, createWebHistory, RouteRecordRaw } from "vue-router";
-import HomeView from "../views/HomeView.vue";
-import SeaView from "@/views/SeaView.vue";
-import MountainView from "@/views/MountainView.vue";
-import MapViewVue from "@/views/MapView.vue";
-import WeatherViewVue from "@/views/WeatherView.vue";
-import TravelViewVue from "@/views/TravelView.vue";
-const routes: Array<RouteRecordRaw> = [
-  {
-    path: "/",
-    name: "home",
-    meta: { transition: "fade", mode: "out-in" },
-    component: HomeView,
-  },
+import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
+import HomeView from "@/views/HomeView.vue";
 
-  {
-    path: "/sea",
-    name: "sea",
-    meta: { transition: "fade", mode: "out-in" },
-    component: SeaView,
-  },
-  {
-    path: "/mountain",
-    name: "mountain",
-    meta: { transition: "fade", mode: "out-in" },
-    component: MountainView,
-  },
-
-  {
-    path: "/weather",
-    name: "weather",
-    meta: { transition: "fade", mode: "out-in" },
-    component: WeatherViewVue,
-  },
-  {
-    path: "/travel",
-    name: "travel",
-    meta: { transition: "fade", mode: "out-in" },
-    component: TravelViewVue,
-  },
-  {
-    path: "/map",
-    name: "map",
-    meta: { transition: "fade", mode: "out-in" },
-    component: MapViewVue,
-  },
+const routes: RouteRecordRaw[] = [
+  { path: "/", name: "home", component: HomeView, meta: { title: "Hjem" } },
+  { path: "/weather", name: "weather", component: () => import("@/views/WeatherView.vue"), meta: { title: "Vær" } },
+  { path: "/sea", name: "sea", component: () => import("@/views/SeaView.vue"), meta: { title: "Hav" } },
+  { path: "/mountain", name: "mountain", component: () => import("@/views/MountainView.vue"), meta: { title: "Fjell" } },
+  { path: "/travel", name: "travel", component: () => import("@/views/TravelView.vue"), meta: { title: "Reise" } },
+  { path: "/map", name: "map", component: () => import("@/views/MapView.vue"), meta: { title: "Kart", fullscreen: true } },
+  { path: "/:pathMatch(.*)*", redirect: "/" },
 ];
 
 const router = createRouter({
-  history: createWebHistory(process.env.BASE_URL),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+  scrollBehavior: () => ({ top: 0 }),
+});
+
+router.afterEach((to) => {
+  const title = to.meta.title as string | undefined;
+  document.title = title && to.name !== "home" ? `${title} · FriLiv` : "FriLiv";
 });
 
 export default router;

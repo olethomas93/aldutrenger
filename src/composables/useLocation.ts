@@ -1,0 +1,70 @@
+import { readonly, ref } from "vue";
+import { fetchPlaceName } from "@/api/entur";
+
+export interface Coords {
+  lat: number;
+  lon: number;
+}
+
+/** Used when the browser can't or won't share a position. */
+const FALLBACK = { lat: 62.4722, lon: 6.1495, name: "Ålesund" };
+
+const coords = ref<Coords | null>(null);
+const placeName = ref("");
+const status = ref<"idle" | "locating" | "ready" | "fallback">("idle");
+const error = ref<string | null>(null);
+let pending: Promise<Coords> | null = null;
+
+// met.no asks for at most 4 decimals.
+const trim = (n: number) => Math.round(n * 1e4) / 1e4;
+
+function locate(force = false): Promise<Coords> {
+  if (pending && !force) return pending;
+  status.value = "locating";
+  error.value = null;
+
+  pending = new Promise<Coords>((resolve) => {
+    const fallback = (message: string) => {
+      error.value = message;
+      coords.value = { lat: FALLBACK.lat, lon: FALLBACK.lon };
+      placeName.value = FALLBACK.name;
+      status.value = "fallback";
+      resolve(coords.value);
+    };
+
+    if (!("geolocation" in navigator)) {
+      fallback("Nettleseren støtter ikke posisjon.");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        coords.value = { lat: trim(pos.coords.latitude), lon: trim(pos.coords.longitude) };
+        status.value = "ready";
+        resolve(coords.value);
+        fetchPlaceName(coords.value)
+          .then((name) => (placeName.value = name || "Din posisjon"))
+          .catch(() => (placeName.value = "Din posisjon"));
+      },
+      (err) =>
+        fallback(
+          err.code === err.PERMISSION_DENIED
+            ? "Du har ikke gitt tilgang til posisjon."
+            : "Fant ikke posisjonen din.",
+        ),
+      { enableHighAccuracy: false, timeout: 12_000, maximumAge: 5 * 60_000 },
+    );
+  });
+  return pending;
+}
+
+export function useLocation() {
+  if (status.value === "idle") locate();
+  return {
+    coords: readonly(coords),
+    placeName: readonly(placeName),
+    status: readonly(status),
+    error: readonly(error),
+    locate,
+  };
+}
