@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { Layers, LocateFixed, X } from "lucide-vue-next";
 import { useLocation } from "@/composables/useLocation";
 import AppLogo from "@/components/AppLogo.vue";
+import { loadCabins, type Cabin } from "@/api/cabins";
 
 const { coords, locate } = useLocation();
 const container = ref<HTMLDivElement>();
@@ -20,19 +21,19 @@ const BASES = {
   topo: { name: "Topo", layer: () => L.tileLayer(tiles("topo"), { maxZoom: 18, attribution: KV }) },
 };
 
-const wms = (url: string, layers: string, attribution: string, opacity = 0.85) =>
-  L.tileLayer.wms(url, { layers, transparent: true, format: "image/png", attribution, opacity });
+const wms = (url: string, layers: string, attribution: string, opacity = 0.85, className = "") =>
+  L.tileLayer.wms(url, { layers, transparent: true, format: "image/png", attribution, opacity, className });
 
 const OVERLAYS = {
   hike: {
     name: "Turstier",
     color: "#f87171",
-    layer: () => wms("https://wms.geonorge.no/skwms1/wms.friluftsruter2", "Fotrute", KV),
+    layer: () => wms("https://wms.geonorge.no/skwms1/wms.friluftsruter2", "Fotrute", KV, 1, "overlay-hike"),
   },
   ski: {
     name: "Skiløyper",
     color: "#60a5fa",
-    layer: () => wms("https://wms.geonorge.no/skwms1/wms.friluftsruter2", "Skiloype", KV),
+    layer: () => wms("https://wms.geonorge.no/skwms1/wms.friluftsruter2", "Skiloype", KV, 1, "overlay-ski"),
   },
   steep: {
     name: "Bratthet (snøskred)",
@@ -75,6 +76,108 @@ function applyOverlays() {
   }
 }
 
+// ---------- Cabins (OpenStreetMap) ----------
+const MIN_CABIN_ZOOM = 8;
+const showCabins = ref(true);
+const cabinState = ref<"idle" | "zoom" | "loading" | "error">("idle");
+const cabinLayer = L.layerGroup();
+const cabinMarkers = new Map<string, L.Marker>();
+let cabinTimer: number | undefined;
+
+const HOUSE =
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9v11h13V9"/></svg>';
+
+const cabinIcon = (c: Cabin) =>
+  L.divIcon({
+    className: `cabin${c.dnt ? " dnt" : ""}${c.staffed ? " staffed" : ""}`,
+    html: HOUSE,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -12],
+  });
+
+/** Built with textContent: names come from OpenStreetMap. */
+function cabinCard(c: Cabin): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "cabin-card";
+  const add = (tag: string, cls: string, text: string) => {
+    const n = document.createElement(tag);
+    n.className = cls;
+    n.textContent = text;
+    el.appendChild(n);
+    return n;
+  };
+  add("p", "cabin-type", `${c.dnt ? "DNT · " : ""}${c.staffed ? "Turisthytte" : "Hytte"}`);
+  add("h3", "cabin-name", c.name);
+  const facts = [c.ele !== undefined ? `${c.ele} moh.` : "", c.beds ? `${c.beds} senger` : "", c.operator ?? ""];
+  if (facts.some(Boolean)) add("p", "cabin-facts", facts.filter(Boolean).join(" · "));
+  if (c.url) {
+    const a = add("a", "cabin-link", c.url.includes("ut.no") ? "Se hytta på ut.no →" : "Nettside →") as HTMLAnchorElement;
+    a.href = c.url;
+    a.target = "_blank";
+    a.rel = "noopener";
+  }
+  return el;
+}
+
+/** Keeps markers only for huts near the current view, so the DOM stays small on mobile. */
+async function renderCabins() {
+  if (!map || !showCabins.value) return;
+  if (map.getZoom() < MIN_CABIN_ZOOM) {
+    cabinLayer.clearLayers();
+    cabinMarkers.clear();
+    cabinState.value = "zoom";
+    return;
+  }
+  let cabins: Cabin[];
+  try {
+    if (cabinMarkers.size === 0) cabinState.value = "loading";
+    cabins = await loadCabins();
+  } catch {
+    cabinState.value = "error";
+    return;
+  }
+  const area = map.getBounds().pad(0.3);
+  for (const c of cabins) {
+    const inside = area.contains([c.lat, c.lon]);
+    const existing = cabinMarkers.get(c.key);
+    if (inside && !existing) {
+      const m = L.marker([c.lat, c.lon], {
+        icon: cabinIcon(c),
+        title: c.name,
+        riseOnHover: true,
+        // Main huts on top of nearby sheds and shelters.
+        zIndexOffset: (c.dnt ? 1000 : 0) + (c.staffed ? 500 : 0),
+      }).bindPopup(
+        () => cabinCard(c),
+        { className: "glass-popup", maxWidth: 260 },
+      );
+      cabinMarkers.set(c.key, m);
+      cabinLayer.addLayer(m);
+    } else if (!inside && existing && !existing.isPopupOpen()) {
+      cabinLayer.removeLayer(existing);
+      cabinMarkers.delete(c.key);
+    }
+  }
+  cabinState.value = "idle";
+}
+
+const scheduleCabins = () => {
+  clearTimeout(cabinTimer);
+  cabinTimer = window.setTimeout(renderCabins, 150);
+};
+
+watch(showCabins, (on) => {
+  if (!map) return;
+  if (on) {
+    cabinLayer.addTo(map);
+    renderCabins();
+  } else {
+    cabinLayer.remove();
+    cabinState.value = "idle";
+  }
+});
+
 const youIcon = L.divIcon({ className: "you", html: "<span></span>", iconSize: [22, 22] });
 
 function placeMarker(center = false) {
@@ -94,12 +197,19 @@ onMounted(() => {
   const start: L.LatLngTuple = coords.value ? [coords.value.lat, coords.value.lon] : [62.47, 6.15];
   map = L.map(container.value!, { zoomControl: false, attributionControl: true }).setView(start, 11);
   L.control.zoom({ position: "bottomright" }).addTo(map);
+  map.attributionControl.addAttribution('Hytter &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
   applyBase();
   applyOverlays();
   placeMarker();
+  if (showCabins.value) cabinLayer.addTo(map);
+  map.on("moveend", scheduleCabins);
+  renderCabins();
 });
 
-onUnmounted(() => map?.remove());
+onUnmounted(() => {
+  clearTimeout(cabinTimer);
+  map?.remove();
+});
 
 watch(base, applyBase);
 watch(active, applyOverlays);
@@ -108,7 +218,7 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
 
 <template>
   <div class="map-view">
-    <div ref="container" class="map" />
+    <div ref="container" class="map" :class="{ 'is-dark': base === 'dark' }" />
 
     <div class="top">
       <RouterLink to="/" class="glass brand" aria-label="Til forsiden">
@@ -131,6 +241,14 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
     </div>
 
     <Transition name="panel">
+      <p v-if="showCabins && cabinState !== 'idle'" class="glass status" role="status">
+        <template v-if="cabinState === 'zoom'">Zoom inn for å se hytter</template>
+        <template v-else-if="cabinState === 'loading'">Henter hytter …</template>
+        <template v-else>Kunne ikke hente hytter</template>
+      </p>
+    </Transition>
+
+    <Transition name="panel">
       <aside v-if="panelOpen" id="layer-panel" class="glass panel">
         <h2 class="section-title">Bakgrunn</h2>
         <div class="segmented">
@@ -144,6 +262,12 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
           </button>
         </div>
         <h2 class="section-title">Kartlag</h2>
+        <label class="toggle">
+          <span class="swatch" style="background: #ef4444" />
+          <span>Hytter <small class="faint">(rød = DNT)</small></span>
+          <input v-model="showCabins" type="checkbox" />
+          <span class="switch" aria-hidden="true" />
+        </label>
         <label v-for="(o, key) in OVERLAYS" :key="key" class="toggle">
           <span class="swatch" :style="{ background: o.color }" />
           <span>{{ o.name }}</span>
@@ -212,6 +336,20 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
 }
 
 .icon-btn:active { transform: scale(0.94); }
+
+.status {
+  position: absolute;
+  z-index: 500;
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 
 .panel {
   position: absolute;
@@ -287,6 +425,15 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
 }
 
+/* Route lines are thin and dark; lift them so they read on the dark base map. */
+.is-dark .overlay-ski {
+  filter: brightness(2.6) saturate(1.4) drop-shadow(0 0 1.5px rgba(96, 165, 250, 0.9));
+}
+
+.is-dark .overlay-hike {
+  filter: brightness(1.3) saturate(1.2) drop-shadow(0 0 1.5px rgba(248, 113, 113, 0.8));
+}
+
 .leaflet-container {
   font-family: var(--font-sans);
   background: var(--bg);
@@ -328,6 +475,42 @@ watch(coords, (n, o) => placeMarker(!o && Boolean(n)));
   border-radius: 10px;
   box-shadow: none;
 }
+
+/* Cabin markers */
+.cabin {
+  display: grid !important;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(13, 22, 38, 0.85);
+  border: 2px solid #94a3b8;
+  color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s var(--ease);
+}
+
+.cabin:hover { transform: scale(1.15); }
+.cabin.dnt { border-color: #ef4444; color: #fca5a5; }
+.cabin.staffed { background: #64748b; color: #fff; }
+.cabin.dnt.staffed { background: #ef4444; color: #fff; }
+
+.glass-popup .leaflet-popup-content-wrapper {
+  background: rgba(13, 22, 38, 0.94);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(20px);
+}
+
+.glass-popup .leaflet-popup-tip { background: rgba(13, 22, 38, 0.94); }
+.glass-popup .leaflet-popup-content { margin: 14px 16px; }
+.glass-popup a.leaflet-popup-close-button { color: var(--text-muted); }
+
+.cabin-card { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.cabin-type { margin: 0 !important; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.cabin-name { font-size: 17px; margin: 0; }
+.cabin-facts { margin: 0 !important; font-size: 13px; color: var(--text-muted); }
+.cabin-link { margin-top: 6px; font-weight: 500; color: var(--accent) !important; }
 
 .you span {
   position: absolute;
